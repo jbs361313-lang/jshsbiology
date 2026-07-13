@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>생태계 시뮬레이터</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-color: #f8fafc;
+            --accent-color: #38bdf8;
+            --plant-color: #4ade80;
+            --prey-color: #60a5fa;
+            --pred-color: #f87171;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 20px;
+        }
+
+        #container { max-width: 1500px; margin: 0 auto; }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #334155;
+        }
+        .header h1 { margin: 0; font-size: 26px; color: #fff; }
+        .header p { margin: 5px 0 0 0; color: #94a3b8; font-size: 14px; }
+
+        .main-layout { display: grid; grid-template-columns: 380px 1fr; gap: 20px; }
+
+        .control-panel {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: bold;
+            margin-top: 18px;
+            margin-bottom: 12px;
+            padding-bottom: 6px;
+            border-bottom: 2px solid var(--accent-color);
+            color: #cbd5e1;
+            letter-spacing: 0.5px;
+        }
+
+        .control-group { margin-bottom: 14px; }
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            margin-bottom: 4px;
+            color: #94a3b8;
+        }
+        .control-group label span { font-weight: bold; color: var(--accent-color); }
+        .control-group input[type="range"], .control-group select {
+            width: 100%;
+            accent-color: var(--accent-color);
+        }
+        .control-group select {
+            background: #0f172a;
+            color: #fff;
+            border: 1px solid #475569;
+            padding: 6px;
+            border-radius: 6px;
+        }
+
+        #btn_run {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #0284c7, #0369a1);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.2);
+            transition: all 0.2s;
+            margin-top: 10px;
+        }
+        #btn_run:hover { transform: translateY(-1px); filter: brightness(1.1); }
+        #btn_run:disabled { background: #475569; cursor: not-allowed; }
+
+        .visual-panel { display: flex; flex-direction: column; gap: 20px; }
+        .chart-card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            height: 520px;
+        }
+
+        .status-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+        .status-box {
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            border-left: 5px solid #fff;
+        }
+        .status-box.plant { border-left-color: var(--plant-color); }
+        .status-box.prey { border-left-color: var(--prey-color); }
+        .status-box.pred { border-left-color: var(--pred-color); }
+        .status-box h3 { margin: 0 0 4px 0; font-size: 12px; color: #94a3b8; }
+        .status-box p { margin: 0; font-size: 24px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="container">
+    <div class="header">
+        <h1>생태계 시뮬레이터 made by Minwoo Jeong</h1>
+        <p>환경 요인 수치를 실시간으로 연산하여 시계열 데이터가 한 세대씩 우측으로 차오르며 그려집니다.</p>
+    </div>
+
+    <div class="main-layout">
+        <div class="control-panel">
+            <div class="section-title">🌍 7대 비생물적 요소 (물리·화학적 환경)</div>
+            <div class="control-group">
+                <label>1. 평균 기온 (°C) <span id="val_temp">22</span></label>
+                <input type="range" id="temp" min="0" max="45" value="22" oninput="updateLabel('temp', this.value)">
+            </div>
+            <div class="control-group">
+                <label>2. 연간 강수량 (mm) <span id="val_rain">700</span></label>
+                <input type="range" id="rain" min="50" max="1500" step="50" value="700" oninput="updateLabel('rain', this.value)">
+            </div>
+            <div class="control-group">
+                <label>3. 일조 시간 (hour) <span id="val_sun">12</span></label>
+                <input type="range" id="sun" min="2" max="22" value="12" oninput="updateLabel('sun', this.value)">
+            </div>
+            <div class="control-group">
+                <label>4. 토양 상태</label>
+                <select id="soil">
+                    <option value="0.5">황무지 (영양 최악)</option>
+                    <option value="1.0" selected>일반 토양 (보통)</option>
+                    <option value="1.6">부엽토 평야 (영양 최고)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>5. 대기 산소 농도 (%) <span id="val_o2">21</span></label>
+                <input type="range" id="o2" min="5" max="35" value="21" oninput="updateLabel('o2', this.value)">
+            </div>
+            <div class="control-group">
+                <label>6. 환경 산성도 (pH) <span id="val_ph">7.0</span></label>
+                <input type="range" id="ph" min="3.0" max="11.0" step="0.1" value="7.0" oninput="updateLabel('ph', this.value)">
+            </div>
+            <div class="control-group">
+                <label>7. 환경 오염도 (%) <span id="val_pollution">0</span></label>
+                <input type="range" id="pollution" min="0" max="90" value="0" oninput="updateLabel('pollution', this.value)">
+            </div>
+
+            <div class="section-title">🐾 생물 초기 조건 설정</div>
+            <div class="control-group">
+                <label>실험 진행 세대 수 <span id="val_gen">100</span></label>
+                <input type="range" id="gen" min="30" max="250" step="10" value="100" oninput="updateLabel('gen', this.value)">
+            </div>
+            <div class="control-group">
+                <label>초기 식물량 <span id="val_plant">100</span></label>
+                <input type="range" id="plant" min="20" max="200" value="100" oninput="updateLabel('plant', this.value)">
+            </div>
+            <div class="control-group">
+                <label>초기 1차 소비자 <span id="val_prey">500</span></label>
+                <input type="range" id="prey" min="50" max="1500" step="50" value="500" oninput="updateLabel('prey', this.value)">
+            </div>
+            <div class="control-group">
+                <label>초기 2차 소비자 <span id="val_pred">30</span></label>
+                <input type="range" id="pred" min="5" max="120" step="5" value="30" oninput="updateLabel('pred', this.value)">
+            </div>
+
+            <button id="btn_run" onclick="startRealTimeSimulation()">실험 시작 (실시간 관측)</button>
+        </div>
+
+        <div class="visual-panel">
+            <div class="status-summary">
+                <div class="status-box plant">
+                    <h3>생산자 (식물 지표)</h3>
+                    <p id="res_plant">-</p>
+                </div>
+                <div class="status-box prey">
+                    <h3>1차 소비자 (마리)</h3>
+                    <p id="res_prey">-</p>
+                </div>
+                <div class="status-box pred">
+                    <h3>2차 소비자 (마리)</h3>
+                    <p id="res_pred">-</p>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <canvas id="ecoChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let ecoChart = null;
+    let simInterval = null;
+
+    function updateLabel(id, value) {
+        document.getElementById('val_' + id).innerText = value;
+    }
+
+    function startRealTimeSimulation() {
+        // 기존 인터벌 및 차트 초기화
+        if (simInterval) clearInterval(simInterval);
+        document.getElementById('btn_run').disabled = true;
+
+        // 인풋 수집
+        const temp = parseFloat(document.getElementById('temp').value);
+        const rain = parseFloat(document.getElementById('rain').value);
+        const sun = parseFloat(document.getElementById('sun').value);
+        const soil = parseFloat(document.getElementById('soil').value);
+        const o2 = parseFloat(document.getElementById('o2').value);
+        const ph = parseFloat(document.getElementById('ph').value);
+        const pollution = parseFloat(document.getElementById('pollution').value) * 0.01;
+        const maxGen = parseInt(document.getElementById('gen').value);
+
+        // 환경 영향 계수 (Factor) 정밀 수식화
+        const tempFactor = Math.max(0.01, 1 - Math.pow((temp - 22) / 22, 2)); // 22도 최적
+        const rainFactor = Math.min(1.6, rain / 700);
+        const sunFactor = sun / 12;
+        const o2Factor = Math.max(0.1, 1 - Math.pow((o2 - 21) / 15, 2)); // 21% 최적
+        const phFactor = Math.max(0.05, 1 - Math.pow((ph - 7.0) / 3.5, 2)); // pH 7.0 최적
+        const pollutionPenalty = 1 - pollution; // 오염될수록 생존 하락
+
+        // 최종 환경 수용 한계량 및 생물 기본능력치 연산
+        const envCapacity = 300 * tempFactor * rainFactor * soil * phFactor;
+        const plantBaseGrowth = 0.45 * sunFactor * tempFactor * phFactor;
+        const animalSurvivalFactor = o2Factor * tempFactor * pollutionPenalty;
+
+        // 실시간 누적용 데이터셋
+        let currentGen = 0;
+        let pVal = parseFloat(document.getElementById('plant').value);
+        let hVal = parseFloat(document.getElementById('prey').value);
+        let cVal = parseFloat(document.getElementById('pred').value);
+
+        let labels = [currentGen + "세"];
+        let pData = [Math.round(pVal)];
+        let hData = [Math.round(hVal)];
+        let cData = [Math.round(cVal)];
+
+        // 차트 프레임 초기 생성
+        initChart(labels, pData, hData, cData);
+
+        // 실시간 틱 디스플레이 인터벌 (30ms 마다 1세대씩 연산 및 우측 드로잉 추가)
+        simInterval = setInterval(() => {
+            currentGen++;
+            if (currentGen > maxGen || (pVal <= 5 && hVal <= 0 && cVal <= 0)) {
+                clearInterval(simInterval);
+                document.getElementById('btn_run').disabled = false;
+                return;
+            }
+
+            // [생태 수학 수식 모델링 코어]
+            // 1. 식물 생장 및 피식
+            let pGrowth = plantBaseGrowth * pVal * (1 - (pVal / Math.max(10, envCapacity)));
+            let pEaten = 0.00045 * pVal * hVal;
+            pVal = Math.max(5, pVal + pGrowth - pEaten - (pVal * pollution * 0.05));
+
+            // 2. 1차 소비자(토끼) 생장, 피식, 자연사
+            let hGrowth = 0.38 * hVal * (pVal / 100) * animalSurvivalFactor;
+            let hEaten = 0.0045 * hVal * cVal;
+            let hDeath = (0.09 / animalSurvivalFactor) * hVal;
+            hVal = Math.max(0, hVal + hGrowth - hEaten - hDeath);
+
+            // 3. 2차 소비자(늑대) 생장 및 자연사
+            let cGrowth = 0.0014 * hVal * cVal * animalSurvivalFactor;
+            let cDeath = (0.13 / animalSurvivalFactor) * cVal;
+            cVal = Math.max(0, cVal + cGrowth - cDeath);
+
+            // 실시간 데이터 밀어넣기
+            labels.push(currentGen + "세");
+            pData.push(Math.round(pVal));
+            hData.push(Math.round(hVal));
+            cData.push(Math.round(cVal));
+
+            // 스코어 카드 즉시 경신
+            document.getElementById('res_plant').innerText = pData[pData.length - 1];
+            document.getElementById('res_prey').innerText = hData[hData.length - 1];
+            document.getElementById('res_pred').innerText = cData[cData.length - 1];
+
+            // 차트 업데이트 (애니메이션 끄고 순수 누적 렌더링으로 부드러움 극대화)
+            ecoChart.update('none');
+
+        }, 40);
+    }
+
+    function initChart(labels, plant, prey, pred) {
+        const ctx = document.getElementById('ecoChart').getContext('2d');
+        if (ecoChart) ecoChart.destroy();
+
+        ecoChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: '생산자 (식물량)', data: plant, borderColor: '#4ade80', backgroundColor: 'transparent', borderWidth: 2.5, yAxisID: 'y-plant', pointRadius: 0, tension: 0.1 },
+                    { label: '1차 소비자 (토끼)', data: prey, borderColor: '#60a5fa', backgroundColor: 'transparent', borderWidth: 2.5, yAxisID: 'y-animal', pointRadius: 0, tension: 0.1 },
+                    { label: '2차 소비자 (늑대)', data: pred, borderColor: '#f87171', backgroundColor: 'transparent', borderWidth: 2.5, yAxisID: 'y-animal', pointRadius: 0, tension: 0.1 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    'y-plant': { type: 'linear', position: 'left', title: { display: true, text: '식물량 지수', color: '#4ade80' }, grid: { color: '#334155' } },
+                    'y-animal': { type: 'linear', position: 'right', title: { display: true, text: '동물 개체 수 (마리)', color: '#60a5fa' }, grid: { drawOnChartArea: false } },
+                    x: { grid: { color: '#334155' }, ticks: { maxTicksLimit: 15 } }
+                },
+                plugins: { legend: { labels: { color: '#f8fafc' } } }
+            }
+        });
+    }
+
+    window.onload = function() { startRealTimeSimulation(); }
+</script>
+</body>
+</html>
